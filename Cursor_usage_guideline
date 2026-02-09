@@ -1,0 +1,399 @@
+# Comprehensive Cursor Usage & Cost Strategy Guide
+
+## Your Budget Reality
+
+On the **Ultra plan ($200/month)**, a user receives a **20x multiplier** on the Pro plan's $20 credit, yielding **~$400/month in model usage credits**. Every token beyond that is an overage charge. This guide is designed to keep you within that envelope.
+
+**Source**: [Cursor Pricing Page](https://cursor.com/docs/account/pricing), [Cursor June 2025 Pricing Blog](https://cursor.com/en/blog/june-2025-pricing), [Ultra Tier Announcement](https://www.cursor.com/en/blog/new-tier)
+
+---
+
+## Model Cost Reference (per 1M tokens, from Cursor official docs)
+
+| Model | Input | Cache Read | Output | Relative Cost |
+|---|---|---|---|---|
+| **Grok Code** | $0.20 | $0.02 | $1.50 | Cheapest |
+| **Gemini 3 Flash** | $0.50 | $0.05 | $3.00 | Very cheap |
+| **Composer 1** | $1.25 | $0.125 | $10.00 | Budget workhorse |
+| **Auto** | $1.25 | $0.25 | $6.00 | Good default |
+| **GPT-5.2 / Codex** | $1.75 | $0.175 | $14.00 | Mid-tier |
+| **Gemini 3 Pro** | $2.00 | $0.20 | $12.00 | Mid-tier |
+| **Claude 4.5 Sonnet** | $3.00 | $0.30 | $15.00 | Premium workhorse |
+| **Claude 4.6 Opus** | $5.00 | $0.50 | $25.00 | Premium reasoning |
+| **Claude 4.6 Opus (Fast)** | $15.00 | $1.50 | $75.00 | **Most expensive** |
+
+**Key insight**: Cache read tokens cost only **10% of input tokens** for most models. This makes follow-up requests in the same conversation significantly cheaper than starting fresh conversations.
+
+**Source**: [Cursor Models Page](https://cursor.com/docs/models)
+
+---
+
+## Foundational Efficiency Principles (Apply to ALL Phases)
+
+These cross-cutting strategies are sourced from Cursor's official workshop (Dec 2025), their documentation, and their forum.
+
+### 1. Leverage the Cache Aggressively
+Each step in a conversation adds to the token cache. Follow-up messages in the same thread reuse cached context at 10-25% of input cost. **Batch related work in one conversation** rather than starting new chats for each sub-task.
+
+**Source**: [Cursor Forum: Understanding LLM Token Usage](https://forum.cursor.com/t/understanding-llm-token-usage/120673)
+
+### 2. Surgical Context Attachment
+Use `@file` to reference specific files. Avoid `@codebase` unless truly needed — one forum analysis showed that automatic codebase search can **more than double** token consumption (from ~31k to ~73k tokens for the same request).
+
+**Source**: [Sergey Smirnov, "How Context Works in Cursor"](https://www.linkedin.com/pulse/how-context-works-cursor-from-rag-rules-token-sergey-smirnov-ka7hc)
+
+### 3. Use `/clear` Between Unrelated Tasks
+Prevents context from previous tasks bleeding into new ones, wasting input tokens on irrelevant cached context.
+
+**Source**: [Developer Toolkit: Understanding Context Windows](https://developertoolkit.ai/en/shared-workflows/context-management/context-windows/)
+
+### 4. Maintain Well-Crafted `.cursor/rules`
+Rules files inject persistent project context (coding standards, architecture decisions, file structure) so you don't have to re-explain them every conversation. Keep them **concise and targeted** — verbose rules consume input tokens on every request.
+
+**Source**: [Cursor Docs: Rules](https://cursor.com/docs/context/rules), [cursorrules.org Guide](https://cursorrules.org/blog/comprehensive-guide-cursorrules-optimized-ai-programming)
+
+### 5. Disable Idle MCPs
+MCP servers consume tokens even when not actively used. Disable servers you're not currently using.
+
+**Source**: [Xuelangping, "Cursor Best Practices 2.0"](https://medium.com/@xuelangping/cursor-best-practices-2-0-adapting-to-the-token-economy-63b1073689ab)
+
+### 6. Configure `.cursorignore`
+Exclude lock files, large JSONs, binaries, `node_modules`, and data files from being indexed or attached as context.
+
+**Source**: [Cursor Docs: Ignore Files](https://cursor.com/docs/context/ignore-files)
+
+---
+
+## Phase-by-Phase Strategy
+
+---
+
+### Phase 1: Project Brainstorming & Requirements
+
+**Goal**: Decompose needs, translate business problems to technical framing, explore feasibility and constraints.
+
+#### Recommended Mode: **Ask**
+Ask mode processes single requests with minimal context overhead and no tool calls. For brainstorming, you're having a conversation — not executing code. This is the cheapest mode for ideation.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Initial brainstorming, alternatives exploration** | **Gemini 3 Pro** ($2/$12) or **GPT-5.2** ($1.75/$14) | Good reasoning at mid-tier cost. Gemini 3 Pro has a 1M context window in Max Mode for ingesting reference materials. |
+| **Critical feasibility analysis with deep trade-offs** | **Claude 4.5 Sonnet** ($3/$15) | Best balance of reasoning quality and cost for nuanced analysis. |
+| **Quick constraint checks, simple scoping questions** | **Gemini 3 Flash** ($0.50/$3) | Cheapest option for straightforward Q&A. |
+
+**When to use Thinking mode**: Only when you need the model to reason through **multi-dimensional trade-offs** (e.g., "Given constraints X, Y, Z, what are feasible architectures and their failure modes?"). For simple brainstorming and listing alternatives, non-thinking mode is sufficient and cheaper.
+
+**Source**: [Cursor Workshop Dec 2025](https://cursor.com/workshops/recording/model-selection-prompting-best-practices) — "Choose thinking vs. non-thinking models based on complexity level"; [Developer Toolkit: Model Selection](https://developertoolkit.ai/en/cursor-ide/quick-start/model-selection/)
+
+#### Token Efficiency Tactics:
+1. **Front-load context in your first message** — include the problem statement, constraints, stakeholder needs, and domain context in one well-structured prompt. This maximizes cache utilization for all follow-ups.
+2. **Use structured prompts** — bullet points and numbered lists generate more focused (shorter) outputs than open-ended prose requests.
+3. **Ask the model to summarize** before expanding — "Give me a 5-bullet summary of approaches, then I'll ask you to expand on the most promising ones."
+4. **Attach reference documents via `@file`** only when specifically needed, not preemptively.
+
+#### Anti-patterns to Avoid:
+- **Starting a new chat for each question** — destroys cache benefits. Keep the brainstorming conversation going.
+- **Using Agent mode for brainstorming** — it will attempt file reads, tool calls, and codebase exploration you don't need, consuming 2-3x more tokens.
+- **"Tell me everything about X"** — open-ended prompts generate verbose outputs. Be specific: "What are the top 3 approaches for X, with pros/cons for each?"
+- **Using Opus for brainstorming** — the reasoning premium is wasted on ideation that doesn't require multi-step logical deduction.
+
+---
+
+### Phase 2: Architecture & Technical Roadmap
+
+**Goal**: System design with critical thinking, trade-off analysis, technology selection.
+
+#### Recommended Mode: **Ask** (primary), then **Plan** (to formalize)
+Start in Ask mode for the analytical discussion. Once you've converged on an architecture, switch to Plan mode to structure it into an actionable roadmap.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Core architecture design, trade-off analysis** | **Claude 4.6 Opus** ($5/$25) **with Thinking** | Architecture decisions have high downstream cost if wrong. Opus with thinking excels at "multiple interacting systems" analysis. |
+| **Technology selection, comparison** | **Claude 4.5 Sonnet** ($3/$15) | Excellent reasoning at 40% less cost than Opus. |
+| **Diagramming (Mermaid), documentation** | **Gemini 3 Pro** ($2/$12) or **Auto** ($1.25/$6) | Producing diagrams and structured docs is a generation task, not a deep reasoning task. |
+
+**When to use Thinking mode**: Yes, for architecture. This is one of the highest-ROI uses of extended thinking. Per the research: "Architecture decisions with trade-offs — choosing between approaches where constraints matter" is a primary use case.
+
+**Source**: [Developer Toolkit: Deep Reasoning](https://developertoolkit.ai/en/claude-code/quick-start/deep-reasoning/)
+
+#### Token Efficiency Tactics:
+1. **Prepare a structured architecture brief** before engaging the model. Include: system boundaries, key NFRs (non-functional requirements), known constraints, scale parameters. This eliminates back-and-forth.
+2. **Use the "propose then critique" pattern** — ask the model to propose an architecture, then in a follow-up ask it to critique its own proposal. This uses cache reads (cheap) rather than starting over.
+3. **Generate Mermaid diagrams** (per [Cursor Cookbook: Mermaid Diagrams](https://cursor.com/docs/cookbook/mermaid-diagrams)) rather than verbose text descriptions — they're more concise tokens-wise and more useful.
+4. **Downgrade to a cheaper model** once the core decisions are made and you're just producing documentation artifacts.
+
+#### Anti-patterns to Avoid:
+- **Using Opus (Fast mode)** for architecture — at $15/$75 per 1M tokens, it's 3x the cost of regular Opus for marginal speed gain. Architecture discussions aren't latency-sensitive.
+- **Re-explaining the architecture in each new conversation** — maintain one architecture thread and use `/clear` only when you're completely done.
+- **Vague prompts like "design my system"** — the model will generate a generic, verbose response. Instead: "Given [specific constraints], compare event-driven vs. request-response architecture for [specific use case], evaluating latency, complexity, and operational cost."
+
+---
+
+### Phase 3: PRD Development
+
+**Goal**: Write comprehensive product requirements, acceptance criteria, edge cases.
+
+#### Recommended Mode: **Ask** (for drafting), **Agent** (for writing to files)
+Draft the PRD structure and content in Ask mode (cheaper), then use Agent mode only for the final step of writing the document to your file system.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Drafting requirements, acceptance criteria** | **Claude 4.5 Sonnet** ($3/$15) | Excellent at structured document generation with nuance. |
+| **Edge case enumeration, constraint analysis** | **Claude 4.5 Sonnet with Thinking** | Thinking mode helps systematically explore edge cases. |
+| **Writing the final document to file** | **Auto** ($1.25/$6) or **Composer 1** ($1.25/$10) | Once content is decided, writing to disk is a simple execution task. |
+
+#### Token Efficiency Tactics:
+1. **Provide a PRD template** in your prompt or as an `@file` reference. This constrains the output format and reduces token waste from verbose free-form generation.
+2. **Work section-by-section** — "Write the acceptance criteria for Feature X" rather than "Write the entire PRD." Smaller, focused outputs are cheaper and easier to review.
+3. **Use your `.cursor/rules`** to encode your PRD format, terminology standards, and acceptance criteria patterns so you don't re-specify them each time.
+4. **Paste existing context** (architecture decisions from Phase 2) as a summary, not raw conversation history.
+
+#### Anti-patterns to Avoid:
+- **Using Agent mode for the entire PRD process** — Agent will read files, search codebase, make tool calls you don't need for document drafting. Use Ask for drafting, Agent only for writing.
+- **Generating the entire PRD in one prompt** — long outputs are expensive (output tokens cost 3-5x more than input tokens across all models). Iterate section by section.
+- **Using Opus for PRD writing** — PRDs are structured documents, not deep reasoning tasks. Sonnet handles this well at 40% less cost.
+
+---
+
+### Phase 4: Implementation Planning
+
+**Goal**: MVP definition, sprint planning, task decomposition and sequencing.
+
+#### Recommended Mode: **Plan**
+This is the canonical use case for Plan mode. Per Cursor's blog: "Press Shift+Tab in the agent input to start planning. Answer clarifying questions, review the detailed plan, then build from it."
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Plan creation (scoping, task decomposition)** | **Claude 4.5 Sonnet** ($3/$15) or **Claude 4.6 Opus** ($5/$25) | Per Cursor's official workshop: "Use a smart model in Plan Mode to scope work." |
+| **Plan execution (creating task files, updating docs)** | **Auto** ($1.25/$6) or **Composer 1** ($1.25/$10) | Per Cursor's workshop: "Then a faster model executes." |
+
+**Source**: [Cursor Workshop Dec 2025](https://cursor.com/workshops/recording/model-selection-prompting-best-practices), [Cursor Blog: Introducing Plan Mode](https://cursor.com/blog/plan-mode)
+
+#### Token Efficiency Tactics:
+1. **The Plan-then-Execute pattern is the single most important cost optimization**. A smart model creates a detailed plan (moderate token cost), then a cheap model executes it (low cost per step). Without planning, Agent mode explores blindly, consuming far more tokens.
+2. **Reference your architecture doc and PRD via `@file`** — the Plan mode agent will use them to create grounded plans rather than asking clarifying questions (which cost round-trips).
+3. **Ask for plans in task-list format** with file paths and estimated complexity — this creates actionable output in minimal tokens.
+4. **Review and edit the plan** before transitioning to Agent mode. Catching errors in the plan is free (human review); catching them during execution wastes tokens.
+
+#### Anti-patterns to Avoid:
+- **Skipping Plan mode and going straight to Agent** — per Cursor's docs, this causes the agent to "explore blindly," consuming tokens on unnecessary codebase searches and false starts.
+- **Using Opus for plan execution** — once the plan is defined, execution is mechanical. Cheap models follow plans well.
+- **Overly granular plans** — 50 micro-tasks generate more management overhead (token cost) than 10-15 well-scoped tasks.
+
+---
+
+### Phase 5: Code Implementation
+
+**Goal**: Writing production-quality code, following best practices, integrating with existing codebase.
+
+#### Recommended Mode: **Agent** (with Plan mode first for complex features)
+Agent mode is the default for code implementation — it can read files, search codebases, run terminal commands, and make multi-file edits autonomously.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Complex multi-file features, core logic** | **Claude 4.5 Sonnet** ($3/$15) | Best cost/quality ratio for everyday coding. 200k default context, 1M in Max Mode. Per community consensus, this is the "budget workhorse." |
+| **Architecture-sensitive code (auth, security, data pipelines)** | **Claude 4.6 Opus** ($5/$25) | Worth the premium for code where errors have high downstream cost. |
+| **Boilerplate, scaffolding, config files** | **Auto** ($1.25/$6) or **Composer 1** ($1.25/$10) | Don't spend premium tokens on repetitive generation. |
+| **Rapid prototyping / iteration** | **Composer 1** ($1.25/$10) | 4x faster than standard models per Cursor docs. Speed matters for iteration loops. |
+| **Large codebase integration (needs huge context)** | **Claude 4.5 Sonnet (Max Mode)** or **Gemini 3 Pro (Max Mode)** | Both support 1M context. Sonnet for quality, Gemini for cost. |
+
+**Source**: [Cursor Docs: Models](https://cursor.com/docs/models), [Developer Toolkit: Model Comparison](https://developertoolkit.ai/en/appendices/model-comparison/)
+
+#### Token Efficiency Tactics:
+1. **Always start from a plan**. The Plan-then-Execute pattern from Phase 4 directly reduces Agent mode token consumption by giving it clear direction instead of exploratory searching.
+2. **Use spec/test-first development** — write failing tests first (or have the model write them), then ask Agent to make them pass. This constrains the solution space and reduces unnecessary generation.
+   - **Source**: [Cursor Best Practices 2.0](https://medium.com/@xuelangping/cursor-best-practices-2-0-adapting-to-the-token-economy-63b1073689ab)
+3. **Split complex features into focused, single-responsibility tasks** — each Agent conversation should handle one well-defined task. As context grows, LLM quality degrades and costs increase.
+4. **Use `@file` to point Agent at specific files** rather than letting it search. Codebase search is expensive.
+5. **Provide code skeletons or interfaces** in your prompt — the model fills in implementation details rather than inventing structure from scratch (less output tokens).
+6. **Leverage subagents** (per [Cursor Docs: Subagents](https://cursor.com/docs/context/subagents)) for parallelizable work — they run independently with their own context, avoiding the bloat of one massive context window.
+
+#### Anti-patterns to Avoid:
+- **"Build the entire feature"** in one prompt — this creates massive context windows and degraded output quality. Break it down.
+- **Using Opus for all coding** — at $5/$25 vs $3/$15, Sonnet is 40% cheaper and handles 90% of coding tasks equally well. Reserve Opus for genuinely complex logic.
+- **Not reviewing Agent's file reads** — if Agent is reading 20+ files to "understand the codebase," it's wasting tokens. Provide targeted context instead.
+- **Opus (Fast mode) for implementation** — at $15/$75, this is the nuclear option. Unless you're in a time-critical demo, the cost is unjustifiable for routine coding.
+- **Leaving Max Mode on by default** — it's slower and more expensive. Only enable for genuinely large context needs.
+
+---
+
+### Phase 6: Execution & Testing
+
+**Goal**: Running code, unit/integration tests, system validation, benchmarking.
+
+#### Recommended Mode: **Agent** (for test writing and execution), **Ask** (for interpreting results)
+Agent mode can run tests via terminal and iterate on failures. Switch to Ask mode for interpreting complex test results or benchmarks — it's cheaper for analysis.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Writing tests** | **Claude 4.5 Sonnet** ($3/$15) or **Auto** ($1.25/$6) | Test writing is structured generation. Sonnet for complex test logic, Auto for straightforward cases. |
+| **Running tests and fixing failures** | **Auto** ($1.25/$6) or **Composer 1** ($1.25/$10) | Test-fix cycles are iterative and mechanical. Use cheap models. |
+| **Interpreting performance benchmarks** | **Claude 4.5 Sonnet** ($3/$15) in **Ask mode** | Analysis doesn't need Agent's tool overhead. |
+| **System design validation** | **Claude 4.6 Opus with Thinking** ($5/$25) in **Ask mode** | Validating that implementation matches architecture requires deep reasoning. |
+
+#### Token Efficiency Tactics:
+1. **Paste only the specific error/failure** — not full terminal output. Per best practices, "paste only specific error messages rather than full terminal output."
+   - **Source**: [Cursor Best Practices 2.0](https://medium.com/@xuelangping/cursor-best-practices-2-0-adapting-to-the-token-economy-63b1073689ab)
+2. **Let Agent handle test-fix loops autonomously** with a cheap model — it will iterate faster and cheaper than if you intervene at each step.
+3. **Separate test-writing from test-running conversations** — if you write tests in one thread (building up context), `/clear` and start a new thread for the run-fix cycle to avoid paying for stale context.
+4. **For data science benchmarking**, use Ask mode to analyze output CSVs/tables rather than having Agent re-run experiments.
+
+#### Anti-patterns to Avoid:
+- **Re-running the entire test suite via Agent each iteration** — run only failing tests to minimize terminal output tokens.
+- **Using Opus for test-fix cycles** — iterative fixing is mechanical. Save Opus for analysis.
+- **Pasting massive datasets as context** — summarize data characteristics instead, or use `@file` on a small representative sample.
+
+---
+
+### Phase 7: Debugging & Code Review
+
+**Goal**: Systematic debugging, code review, security/performance audits.
+
+#### Recommended Mode: **Debug** (for bugs), **Ask** (for code review)
+
+**Debug mode** follows a structured hypothesis-driven workflow:
+1. Generate hypotheses about the bug
+2. Instrument with logging to test each hypothesis
+3. You reproduce the bug and collect runtime data
+4. Agent analyzes logs and proposes targeted fixes
+5. You verify the fix
+
+**Source**: [Cursor Blog: Introducing Debug Mode](https://cursor.com/blog/debug-mode)
+
+For **code review**, Ask mode is ideal — it's read-only, cheaper, and provides analysis without making changes.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Complex/intermittent bugs** | **Claude 4.6 Opus with Thinking** in **Debug mode** | Debug mode + thinking excels at "debugging without clear reproduction — intermittent failures, race conditions, memory leaks." |
+| **Straightforward bugs with clear stack traces** | **Claude 4.5 Sonnet** in **Agent mode** | Per Cursor docs: "For straightforward errors with clear stack traces, regular Agent mode is faster." |
+| **Code review** | **Claude 4.6 Opus** ($5/$25) in **Ask mode** | Opus catches subtle issues that cheaper models miss. Ask mode avoids Agent overhead. |
+| **Security audit** | **Claude 4.6 Opus with Thinking** in **Ask mode** | "Security analysis — finding vulnerabilities across component data flows" is a documented thinking-mode strength. |
+| **Performance review** | **Claude 4.5 Sonnet** in **Ask mode** | Good enough for most perf analysis at lower cost. |
+
+**Source**: [Developer Toolkit: Deep Reasoning](https://developertoolkit.ai/en/claude-code/quick-start/deep-reasoning/), [Cursor Debug Mode Blog](https://cursor.com/blog/debug-mode)
+
+#### Token Efficiency Tactics:
+1. **Use Debug mode's structured workflow** rather than ad-hoc "fix this bug" prompts in Agent mode. Debug mode's hypothesis-then-log approach typically finds root causes in 2-3 iterations vs. Agent's shotgun approach.
+2. **For code review, provide focused scope** — "Review `@src/auth/` for security issues" not "Review my entire codebase."
+3. **Use the Review feature** (per [Cursor Docs: Review](https://cursor.com/docs/agent/review)) for structured code review workflows.
+4. **Batch related review requests** — review multiple related files in one Ask conversation to leverage cache.
+
+#### Anti-patterns to Avoid:
+- **Using Agent mode to "just fix it"** without hypotheses — the agent will make speculative changes, potentially introducing new bugs and consuming tokens on wrong approaches.
+- **Starting Debug mode for simple typos or clear errors** — use Agent or even inline edit for obvious fixes.
+- **Code reviewing with Opus (Fast)** — $75/M output tokens for review comments is excessive. Regular Opus in Ask mode is sufficient.
+- **Reviewing unrelated files in one conversation** — context bleed makes reviews less accurate and wastes tokens.
+
+---
+
+### Phase 8: Root Cause Analysis & Problem Solving
+
+**Goal**: Deep investigation of system/model performance, algorithm debugging, mechanism discovery, hypothesis testing.
+
+#### Recommended Mode: **Ask with Thinking** (primary), **Debug** (for runtime investigation)
+RCA is primarily an analytical activity — you're reasoning about behavior, not writing code. Ask mode with thinking-enabled models gives you the deepest analysis at the lowest overhead.
+
+#### Optimal Model(s):
+| Task | Model | Reasoning |
+|---|---|---|
+| **Deep system/model behavior analysis** | **Claude 4.6 Opus with Thinking** in **Ask mode** | This is the highest-value use of Opus + Thinking. Complex multi-system reasoning, understanding emergent behavior, and hypothesis testing are exactly what extended thinking was designed for. |
+| **Algorithm debugging and optimization** | **Claude 4.6 Opus with Thinking** in **Ask mode** | Mathematical reasoning and algorithmic analysis benefit significantly from thinking mode. |
+| **ML model performance investigation** | **Claude 4.6 Opus** ($5/$25) in **Ask mode** | Understanding why a model underperforms requires nuanced analysis. |
+| **Hypothesis generation (broad exploration)** | **Claude 4.5 Sonnet** ($3/$15) in **Ask mode** | Generate hypotheses cheaply, then test the most promising ones with Opus. |
+| **Runtime investigation with instrumentation** | **Claude 4.5 Sonnet** in **Debug mode** | When you need to instrument code and collect runtime evidence. |
+
+#### Token Efficiency Tactics:
+1. **The "Funnel" pattern**: Start with a cheaper model (Sonnet) to generate multiple hypotheses, then switch to Opus with Thinking only for the most promising hypothesis that needs deep analysis. This avoids spending $5/$25 tokens on hypotheses you'll discard.
+2. **Prepare structured evidence** before engaging the model — gather logs, metrics, stack traces, and relevant code snippets. Present them in a structured format. This reduces back-and-forth.
+3. **Use the "scientific method" prompt structure**:
+   - Observation: [what you see]
+   - Hypothesis: [what you think is happening]
+   - Ask: "What experiments would distinguish between hypotheses A, B, and C?"
+   This generates focused, actionable output.
+4. **Maintain one RCA thread** per investigation — the cache accumulates your evidence and the model's analysis, making each follow-up cheaper.
+5. **For ML-specific RCA**, attach specific metrics/tables via `@file` rather than describing them in text. Structured data is more token-efficient than natural language descriptions.
+
+#### Anti-patterns to Avoid:
+- **Using Agent mode for pure analysis** — Agent will try to "fix" things when you want to understand them first. Ask mode keeps it analytical.
+- **Starting with Opus + Thinking for every investigation** — many issues have simple root causes. Start cheap, escalate only when needed.
+- **Dumping entire log files as context** — extract the relevant segments. A 10,000-line log file burns tokens on noise.
+- **Abandoning RCA conversations and starting over** — you lose all cached context. Continue the thread and use follow-up questions.
+
+---
+
+## Monthly Budget Allocation Strategy
+
+Given your $400/month Ultra budget and AI/data science workload, here's a recommended allocation:
+
+| Phase | % of Budget | ~Monthly $ | Primary Model | Rationale |
+|---|---|---|---|---|
+| 1. Brainstorming | 5% | ~$20 | Gemini 3 Pro / GPT-5.2 | Low-stakes exploration, cheap models sufficient |
+| 2. Architecture | 10% | ~$40 | Opus (Thinking) / Sonnet | High-stakes decisions justify premium models |
+| 3. PRD | 5% | ~$20 | Sonnet | Structured doc generation, not deep reasoning |
+| 4. Implementation Planning | 5% | ~$20 | Sonnet (Plan) → Auto (Execute) | Plan-then-execute pattern is inherently efficient |
+| 5. Code Implementation | 35% | ~$140 | Sonnet (primary) / Auto (boilerplate) | Largest phase by volume; Sonnet is the cost/quality sweet spot |
+| 6. Testing | 15% | ~$60 | Auto / Composer 1 (run/fix) / Sonnet (write) | Iterative cycles should use cheap models |
+| 7. Debugging & Review | 15% | ~$60 | Opus (Thinking) for hard bugs / Sonnet for routine | Debug mode's structured approach saves tokens vs. brute force |
+| 8. RCA & Problem Solving | 10% | ~$40 | Opus (Thinking) in Ask / Sonnet for hypotheses | High-value reasoning, but funnel pattern controls cost |
+
+---
+
+## Quick-Reference Decision Matrix
+
+```
+Is it a REASONING task (analysis, design, debugging)?
+├── YES → Use ASK mode (no tool overhead)
+│   ├── Is it complex/multi-system/high-stakes?
+│   │   ├── YES → Claude 4.6 Opus with Thinking
+│   │   └── NO  → Claude 4.5 Sonnet
+│   └── Is it simple Q&A?
+│       └── Gemini 3 Flash ($0.50/$3)
+│
+└── NO → It's an EXECUTION task (coding, testing, file ops)
+    ├── Do you have a clear plan?
+    │   ├── YES → AGENT mode with Auto/Composer 1/Sonnet
+    │   └── NO  → PLAN mode first (Sonnet), then AGENT (Auto)
+    ├── Is it a reproducible bug?
+    │   └── DEBUG mode with Sonnet or Opus (Thinking)
+    └── Is it boilerplate/scaffolding?
+        └── Auto ($1.25/$6) or Composer 1 ($1.25/$10)
+```
+
+---
+
+## Top 10 Token-Saving Rules (Summary)
+
+1. **Plan before Agent** — Cursor's official workshop's #1 recommendation: smart model plans, cheap model executes.
+2. **Ask mode for analysis, Agent mode for action** — Ask is 2-3x cheaper per interaction.
+3. **`@file` over `@codebase`** — surgical context reduces token consumption by 50%+.
+4. **Continue conversations, don't start new ones** — cache reads cost 10% of input tokens.
+5. **`/clear` between unrelated tasks** — prevents context bleed.
+6. **Match model to task stakes** — Opus for architecture/security/hard bugs; Sonnet for daily coding; Auto/Composer for boilerplate.
+7. **Thinking mode only for genuine complexity** — multi-system reasoning, security analysis, architecture trade-offs.
+8. **Never use Opus (Fast mode) routinely** — at $15/$75, it should be reserved for rare time-critical situations.
+9. **Keep `.cursor/rules` concise** — they're injected into every request's input tokens.
+10. **Disable idle MCPs and configure `.cursorignore`** — eliminate background token consumption.
+
+---
+
+### Sources Referenced
+
+- [Cursor Official Docs: Models & Pricing](https://cursor.com/docs/models)
+- [Cursor Blog: Clarifying Our Pricing (June 2025)](https://cursor.com/en/blog/june-2025-pricing)
+- [Cursor Blog: Updates to Ultra and Pro](https://www.cursor.com/en/blog/new-tier)
+- [Cursor Blog: Introducing Plan Mode (Oct 2025)](https://cursor.com/blog/plan-mode)
+- [Cursor Blog: Introducing Debug Mode](https://cursor.com/blog/debug-mode)
+- [Cursor Official Workshop: Model Selection & Prompting Best Practices (Dec 2025)](https://cursor.com/workshops/recording/model-selection-prompting-best-practices)
+- [Cursor Docs: Rules](https://cursor.com/docs/context/rules), [Subagents](https://cursor.com/docs/context/subagents), [Ignore Files](https://cursor.com/docs/context/ignore-files)
+- [Cursor Forum: Understanding LLM Token Usage](https://forum.cursor.com/t/understanding-llm-token-usage/120673)
+- [Developer Toolkit: Deep Reasoning](https://developertoolkit.ai/en/claude-code/quick-start/deep-reasoning/)
+- [Developer Toolkit: Model Comparison Guide](https://developertoolkit.ai/en/appendices/model-comparison/)
+- [Xuelangping, "Cursor Best Practices 2.0: Adapting to the Token Economy"](https://medium.com/@xuelangping/cursor-best-practices-2-0-adapting-to-the-token-economy-63b1073689ab)
+- [Sergey Smirnov, "How Context Works in Cursor"](https://www.linkedin.com/pulse/how-context-works-cursor-from-rag-rules-token-sergey-smirnov-ka7hc)
